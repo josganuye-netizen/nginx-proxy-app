@@ -5,6 +5,7 @@ nginx -c /app/nginx.conf
 mkdir -p /etc/dropbear
 [ ! -f /etc/dropbear/dropbear_rsa_host_key ] && dropbearkey -t rsa -f /etc/dropbear/dropbear_rsa_host_key >/dev/null 2>&1
 [ ! -f /etc/dropbear/dropbear_ecdsa_host_key ] && dropbearkey -t ecdsa -f /etc/dropbear/dropbear_ecdsa_host_key >/dev/null 2>&1
+echo "/bin/false" >> /etc/shells
 dropbear -R -p 127.0.0.1:22
 
 # Restore user SSH jika container restart
