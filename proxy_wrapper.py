@@ -140,6 +140,20 @@ async def handle_client(client_reader, client_writer):
                 )
                 return
 
+            elif any("text/html" in l.lower() for l in lines[1:]):
+                up_reader, up_writer = await asyncio.open_connection(NGINX_HOST, NGINX_PORT)
+                up_writer.write(raw_head)
+                await up_writer.drain()
+                if client_reader._buffer:
+                    up_writer.write(bytes(client_reader._buffer))
+                    client_reader._buffer.clear()
+                    await up_writer.drain()
+                await asyncio.gather(
+                    pipe_client_to_up(client_reader, up_writer),
+                    pipe_up_to_client(up_reader, client_writer),
+                )
+                return
+
             else:
                 client_writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n")
                 await client_writer.drain()
