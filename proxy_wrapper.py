@@ -22,7 +22,7 @@ async def pipe_client_to_up(reader, writer):
                 break
             if first_chunk:
                 first_chunk = False
-                data = re.sub(rb"^HTTP/[^\r\n]*\r\n", b"", data)
+                data = re.sub(rb"^HTTP/[^\r\n]*(?:\r\n)+", b"", data)
                 if not data:
                     continue
             writer.write(data)
@@ -91,7 +91,7 @@ async def handle_client(client_reader, client_writer):
 
                 if client_reader._buffer:
                     buf = bytes(client_reader._buffer)
-                    cleaned = re.sub(rb"^HTTP/[^\r\n]*\r\n", b"", buf)
+                    cleaned = re.sub(rb"^HTTP/[^\r\n]*(?:\r\n)+", b"", buf)
                     client_reader._buffer.clear()
                     if cleaned:
                         up_writer.write(cleaned)
@@ -114,7 +114,7 @@ async def handle_client(client_reader, client_writer):
 
                 if client_reader._buffer:
                     buf = bytes(client_reader._buffer)
-                    cleaned = re.sub(rb"^HTTP/[^\r\n]*\r\n", b"", buf)
+                    cleaned = re.sub(rb"^HTTP/[^\r\n]*(?:\r\n)+", b"", buf)
                     client_reader._buffer.clear()
                     if cleaned:
                         up_writer.write(cleaned)
