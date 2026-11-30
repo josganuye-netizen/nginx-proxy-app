@@ -5,6 +5,8 @@ import re
 PUBLIC_PORT = int(os.environ.get("PORT", 8080))
 NGINX_HOST = "127.0.0.1"
 NGINX_PORT = 8081
+SSH_HOST = "127.0.0.1"
+SSH_PORT = 22
 XRAY_PATHS = (
     "/xhttp", "/httpup", "/vless",
     "/vmess-xhttp", "/vmess-httpup", "/vmess",
@@ -20,7 +22,7 @@ async def pipe_client_to_up(reader, writer):
                 break
             if first_chunk:
                 first_chunk = False
-                data = re.sub(rb"^HTTP/[^\r\n]*\r\n\r\n", b"", data)
+                data = re.sub(rb"^HTTP/[^\r\n]*\r\n", b"", data)
                 if not data:
                     continue
             writer.write(data)
@@ -64,7 +66,7 @@ async def handle_client(client_reader, client_writer):
             path = parts[1] if len(parts) >= 2 else "/"
 
             if any(path.startswith(p) for p in XRAY_PATHS):
-                host_header = next((l for l in lines if l.lower().startswith("host:")), "Host: localhost")
+                host_header = next((l for l in lines[1:] if l.lower().startswith("host:")), "Host: localhost")
                 ws_headers = [l for l in lines[1:] if l.lower().startswith("sec-websocket-")]
                 if not any(h.lower().startswith("sec-websocket-key:") for h in ws_headers):
                     ws_headers.append("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==")
@@ -89,7 +91,7 @@ async def handle_client(client_reader, client_writer):
 
                 if client_reader._buffer:
                     buf = bytes(client_reader._buffer)
-                    cleaned = re.sub(rb"^HTTP/[^\r\n]*\r\n\r\n", b"", buf)
+                    cleaned = re.sub(rb"^HTTP/[^\r\n]*\r\n", b"", buf)
                     client_reader._buffer.clear()
                     if cleaned:
                         up_writer.write(cleaned)
@@ -100,6 +102,30 @@ async def handle_client(client_reader, client_writer):
                     pipe_up_to_client(up_reader, client_writer),
                 )
                 return
+
+            elif path.startswith("/ssh"):
+                up_reader, up_writer = await asyncio.open_connection(SSH_HOST, SSH_PORT)
+                client_writer.write(
+                    b"HTTP/1.1 101 Switching Protocols\r\n"
+                    b"Upgrade: websocket\r\n"
+                    b"Connection: Upgrade\r\n\r\n"
+                )
+                await client_writer.drain()
+
+                if client_reader._buffer:
+                    buf = bytes(client_reader._buffer)
+                    cleaned = re.sub(rb"^HTTP/[^\r\n]*\r\n", b"", buf)
+                    client_reader._buffer.clear()
+                    if cleaned:
+                        up_writer.write(cleaned)
+                        await up_writer.drain()
+
+                await asyncio.gather(
+                    pipe_client_to_up(client_reader, up_writer),
+                    pipe_up_to_client(up_reader, client_writer),
+                )
+                return
+
             else:
                 client_writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n")
                 await client_writer.drain()

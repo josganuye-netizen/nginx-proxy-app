@@ -1,6 +1,21 @@
 #!/bin/sh
 nginx -c /app/nginx.conf
 
+# Setup & jalankan Dropbear SSH lokal di port 22
+mkdir -p /etc/dropbear
+[ ! -f /etc/dropbear/dropbear_rsa_host_key ] && dropbearkey -t rsa -f /etc/dropbear/dropbear_rsa_host_key >/dev/null 2>&1
+[ ! -f /etc/dropbear/dropbear_ecdsa_host_key ] && dropbearkey -t ecdsa -f /etc/dropbear/dropbear_ecdsa_host_key >/dev/null 2>&1
+dropbear -R -p 127.0.0.1:22
+
+# Restore user SSH jika container restart
+python3 -c '
+import json, os, subprocess
+if os.path.exists("/app/ssh_users.json"):
+    for u in json.load(open("/app/ssh_users.json")):
+        subprocess.run(["useradd", "-M", "-s", "/bin/false", u["user"]], stderr=subprocess.DEVNULL)
+        subprocess.run(["chpasswd"], input=f"{u[\"user\"]}:{u[\"pass\"]}".encode(), stderr=subprocess.DEVNULL)
+'
+
 while true; do
   xray run -c /app/config.json
   sleep 1
